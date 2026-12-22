@@ -401,7 +401,8 @@ async def get_search_results(chat_id, query, file_type=None, max_results=10, off
         'mime_type': 1
     }
 
-    total_results = await get_total_count(query, file_type)
+    # Count runs alongside the fetch instead of before it
+    count_task = asyncio.create_task(get_total_count(query, file_type))
 
     if MULTIPLE_DB:
         if is_cursor_based:
@@ -428,6 +429,8 @@ async def get_search_results(chat_id, query, file_type=None, max_results=10, off
         
         files = await cursor.to_list(length=max_results)
     
+    total_results = await count_task
+
     if is_cursor_based:
         next_offset = str(files[-1]['_id']) if files else ''
     else:
