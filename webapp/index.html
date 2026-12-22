@@ -26,7 +26,7 @@ ul{list-style:none;padding:0}
 li{border-radius:18px;padding:14px;margin-bottom:10px}
 li strong{display:block;font-weight:600;overflow-wrap:anywhere}
 li div{display:flex;justify-content:space-between;align-items:center;margin-top:10px;color:var(--muted)}
-#more{display:block;margin:6px auto}
+#go{margin-right:-10px}
 #toast{position:fixed;left:14px;right:14px;top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px) + 8px);max-width:592px;margin:auto;border-radius:16px;padding:12px 16px;z-index:2;white-space:pre-line;background:var(--bg)}
 #toast button{margin-top:8px}
 [hidden]{display:none!important}
@@ -35,11 +35,11 @@ li div{display:flex;justify-content:space-between;align-items:center;margin-top:
 <body>
 <main>
  <header><h1>File Search</h1><button id="theme" type="button"></button></header>
- <label class="search glass"><span aria-hidden="true">🔍</span>
-  <input id="q" type="search" placeholder="Search by file name" maxlength="64" autocomplete="off" aria-label="Search files"></label>
- <p id="status" aria-live="polite">Type at least 2 characters.</p>
+ <form id="form" class="search glass" role="search"><span aria-hidden="true">🔍</span>
+  <input id="q" type="search" placeholder="Search by file name" maxlength="64" autocomplete="off" enterkeyhint="search" aria-label="Search files">
+  <button id="go">Search</button></form>
+ <p id="status" aria-live="polite">Type a file name, then tap Search.</p>
  <ul id="list"></ul>
- <button id="more" type="button" hidden>Show more</button>
 </main>
 <div id="toast" class="glass" role="status" hidden></div>
 <script>
@@ -94,26 +94,28 @@ async function api(path, options = {}){
   return data;
 }
 
-let timer, controller, current = '';
-async function search(offset = 0){
-  controller?.abort();
-  const mine = controller = new AbortController();
-  $('more').hidden = true;
-  $('status').textContent = 'Searching…'; $('status').hidden = false;
-  try {
-    const data = await api(`/api/search?q=${encodeURIComponent(current)}&offset=${offset}`, {signal: mine.signal});
-    if (mine !== controller) return;
-    data.results.forEach(add);
-    $('status').textContent = 'No files found. Try a shorter or different name.';
-    $('status').hidden = $('list').children.length > 0;
-    $('more').hidden = data.next === null;
-    $('more').onclick = () => search(data.next);
-  } catch (e) {
-    if (e.name === 'AbortError') return;
-    $('status').textContent = messages[e.error] || 'Search failed. Check your connection and try again.';
-    if (offset) { $('more').hidden = false; }
-  }
+function status(text){
+  $('status').textContent = text; $('status').hidden = !text;
 }
+
+$('form').onsubmit = async event => {
+  event.preventDefault();
+  const q = $('q').value.trim();
+  if (q.length < 2) return status('Type at least 2 characters.');
+  $('q').blur();
+  $('go').disabled = true;
+  $('list').textContent = '';
+  status('Searching…');
+  try {
+    const data = await api('/api/search?q=' + encodeURIComponent(q));
+    data.results.forEach(add);
+    const n = data.results.length;
+    status(n ? `${n} file${n === 1 ? '' : 's'} found` : 'No files found. Try a shorter or different name.');
+  } catch (e) {
+    status(messages[e.error] || 'Search failed. Check your connection and try again.');
+  }
+  $('go').disabled = false;
+};
 
 function add(file){
   const li = document.createElement('li'); li.className = 'glass';
@@ -134,18 +136,8 @@ function add(file){
   row.append(size, btn); li.append(name, row); $('list').append(li);
 }
 
-$('q').oninput = () => {
-  clearTimeout(timer); controller?.abort();
-  timer = setTimeout(() => {
-    const q = $('q').value.trim();
-    current = q; $('list').textContent = ''; $('more').hidden = true;
-    if (q.length >= 2) return search();
-    $('status').textContent = 'Type at least 2 characters.'; $('status').hidden = false;
-  }, 400);
-};
-
 if (!tg.initData) {
-  $('q').disabled = true;
+  $('q').disabled = $('go').disabled = true;
   $('status').textContent = 'Open this page from the bot in Telegram.';
 } else {
   api('/api/auth', {method: 'POST'}).catch(e => toast(messages[e.error] || 'Could not connect. Try again.'));
