@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>File Search</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#fff;--tint:#e8f6fd;--text:#10222e;--muted:#60788a;--card:rgba(255,255,255,.7);--line:rgba(42,171,238,.22);--blue:#2aabee;--shadow:0 6px 20px rgba(30,120,180,.10);color-scheme:light}
+:root[data-theme=dark]{--bg:#0c0f12;--tint:#10202b;--text:#e7eef3;--muted:#8d9ea9;--card:rgba(32,38,44,.65);--line:rgba(120,190,230,.14);--blue:#259bd8;--shadow:0 6px 20px rgba(0,0,0,.35);color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{font:15px/1.45 system-ui,sans-serif;color:var(--text);background:radial-gradient(120% 60% at 50% 0,var(--tint),var(--bg)) fixed;min-height:var(--tg-viewport-stable-height,100vh);transition:color .25s,background-color .25s;
+ padding:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)) 14px calc(20px + var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+main{max-width:620px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;padding:16px 2px}
+h1{font-size:21px}
+button{font:600 14px system-ui,sans-serif;border:0;border-radius:99px;padding:10px 18px;background:var(--blue);color:#fff;cursor:pointer;transition:transform .15s,opacity .2s}
+button:active{transform:scale(.96)}button:disabled{opacity:.6}
+button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#theme{background:var(--card);color:var(--text);border:1px solid var(--line)}
+.glass{background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.search{display:flex;align-items:center;gap:10px;border-radius:99px;padding:0 16px}
+input{flex:1;min-width:0;border:0;background:none;color:inherit;font-size:16px;padding:14px 0}
+#status{color:var(--muted);text-align:center;padding:20px 8px}
+ul{list-style:none;padding:0}
+li{border-radius:18px;padding:14px;margin-bottom:10px}
+li strong{display:block;font-weight:600;overflow-wrap:anywhere}
+li div{display:flex;justify-content:space-between;align-items:center;margin-top:10px;color:var(--muted)}
+#more{display:block;margin:6px auto}
+#toast{position:fixed;left:14px;right:14px;top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px) + 8px);max-width:592px;margin:auto;border-radius:16px;padding:12px 16px;z-index:2;white-space:pre-line;background:var(--bg)}
+#toast button{margin-top:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+ <header><h1>File Search</h1><button id="theme" type="button"></button></header>
+ <label class="search glass"><span aria-hidden="true">🔍</span>
+  <input id="q" type="search" placeholder="Search by file name" maxlength="64" autocomplete="off" aria-label="Search files"></label>
+ <p id="status" aria-live="polite">Type at least 2 characters.</p>
+ <ul id="list"></ul>
+ <button id="more" type="button" hidden>Show more</button>
+</main>
+<div id="toast" class="glass" role="status" hidden></div>
+<script>
+const tg = window.Telegram.WebApp, $ = id => document.getElementById(id);
+tg.ready(); tg.expand();
+
+function setTheme(t){
+  document.documentElement.dataset.theme = t;
+  $('theme').textContent = t === 'dark' ? '☀️ Light' : '🌙 Dark';
+  const bg = t === 'dark' ? '#0c0f12' : '#ffffff';
+  if (tg.isVersionAtLeast('6.1')) { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); }
+}
+let saved; try { saved = localStorage.getItem('theme'); } catch {}
+setTheme(saved || tg.colorScheme || 'light');
+tg.onEvent('themeChanged', () => { if (!saved) setTheme(tg.colorScheme); });
+$('theme').onclick = () => {
+  saved = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('theme', saved); } catch {}
+  setTheme(saved);
+};
+
+const messages = {
+  auth: 'Session expired. Close this window and open it again from Telegram.',
+  banned: 'You are banned from using this bot.',
+  rate: 'Too many requests. Wait a minute and try again.',
+  expired: 'This result expired. Search again.',
+  missing: 'This file no longer exists.',
+  busy: 'This file is already being sent.',
+  start: 'Start the bot once, then come back and tap Get file again.\nIf you blocked it, unblock it first.',
+  join: 'Join the required channel first, then tap Get file again.'
+};
+
+let hideTimer;
+function toast(text, link){
+  const box = $('toast');
+  clearTimeout(hideTimer);
+  box.textContent = text; box.hidden = false;
+  if (link) {
+    const b = document.createElement('button');
+    b.textContent = 'Open bot';
+    b.onclick = () => tg.openTelegramLink(link);
+    box.append(document.createElement('br'), b);
+  }
+  hideTimer = setTimeout(() => box.hidden = true, link ? 15000 : 4500);
+}
+
+async function api(path, options = {}){
+  const res = await fetch(path, {...options, headers: {
+    Authorization: 'tma ' + tg.initData, 'Content-Type': 'application/json'}});
+  const data = await res.json();
+  if (!data.ok) throw data;
+  return data;
+}
+
+let timer, controller, current = '';
+async function search(offset = 0){
+  controller?.abort();
+  const mine = controller = new AbortController();
+  $('more').hidden = true;
+  $('status').textContent = 'Searching…'; $('status').hidden = false;
+  try {
+    const data = await api(`/api/search?q=${encodeURIComponent(current)}&offset=${offset}`, {signal: mine.signal});
+    if (mine !== controller) return;
+    data.results.forEach(add);
+    $('status').textContent = 'No files found. Try a shorter or different name.';
+    $('status').hidden = $('list').children.length > 0;
+    $('more').hidden = data.next === null;
+    $('more').onclick = () => search(data.next);
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    $('status').textContent = messages[e.error] || 'Search failed. Check your connection and try again.';
+    if (offset) { $('more').hidden = false; }
+  }
+}
+
+function add(file){
+  const li = document.createElement('li'); li.className = 'glass';
+  const name = document.createElement('strong'); name.textContent = file.name;
+  const row = document.createElement('div');
+  const size = document.createElement('span'); size.textContent = 'File size: ' + file.size;
+  const btn = document.createElement('button'); btn.textContent = 'Get file';
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      await api('/api/get-file', {method: 'POST', body: JSON.stringify({id: file.id})});
+      toast('✓ File sent successfully!\nThe file has been delivered to your Telegram DM.');
+    } catch (e) {
+      toast(messages[e.error] || '✕ Failed to send file. Please try again.', e.link);
+    }
+    btn.disabled = false; btn.textContent = 'Get file';
+  };
+  row.append(size, btn); li.append(name, row); $('list').append(li);
+}
+
+$('q').oninput = () => {
+  clearTimeout(timer); controller?.abort();
+  timer = setTimeout(() => {
+    const q = $('q').value.trim();
+    current = q; $('list').textContent = ''; $('more').hidden = true;
+    if (q.length >= 2) return search();
+    $('status').textContent = 'Type at least 2 characters.'; $('status').hidden = false;
+  }, 400);
+};
+
+if (!tg.initData) {
+  $('q').disabled = true;
+  $('status').textContent = 'Open this page from the bot in Telegram.';
+} else {
+  api('/api/auth', {method: 'POST'}).catch(e => toast(messages[e.error] || 'Could not connect. Try again.'));
+}
+</script>
+</body>
+</html>
