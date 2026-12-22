@@ -25,7 +25,6 @@ SILENTX_UPDATE_CAPTION = """𝖭𝖤𝖶 𝖥𝖨𝖫𝖤 𝖠𝖣𝖣𝖤𝖣 �
 📺 𝖥𝗈𝗋𝗆𝖺𝗍 - {}
 🔰 𝖰𝗎𝖺𝗅𝗂𝗍𝗒 - {}
 🔈 𝖠𝗎𝖽𝗂𝗈 - {}
-🖇️ <a href="{}">𝖨𝖬𝖣𝖡 𝖨𝗇𝖿𝗈</a>
 """
 
 notified_movies = set()
@@ -71,16 +70,14 @@ async def send_movie_update(bot, file_name, caption):
         if file_name in notified_movies:
             return 
         notified_movies.add(file_name)
-        imdb_data = await get_imdb_details(file_name)
-        title = imdb_data.get("title", file_name)
-        imdb_link = imdb_data.get("url", "") if imdb_data else ""
-        kind = imdb_data.get("kind", "").strip().upper().replace(" ", "_") if imdb_data else ""
+        title = file_name
+        kind = "SERIES" if season_match else "MOVIE"
         poster = await fetch_movie_poster(title, year)        
         search_movie = file_name.replace(" ", "-")
         unique_id = generate_unique_id(search_movie)
         reaction_counts[unique_id] = {"❤️": 0, "👍": 0, "👎": 0, "🔥": 0}
         user_reactions[unique_id] = {}        
-        full_caption = SILENTX_UPDATE_CAPTION.format(file_name, kind, quality, pixel, language, imdb_link)
+        full_caption = SILENTX_UPDATE_CAPTION.format(file_name, kind, quality, pixel, language)
         buttons = [[
             InlineKeyboardButton(f"❤️ {reaction_counts[unique_id]['❤️']}", callback_data=f"r_{unique_id}_{search_movie}_heart"),                
             InlineKeyboardButton(f"👍 {reaction_counts[unique_id]['👍']}", callback_data=f"r_{unique_id}_{search_movie}_like"),
@@ -135,22 +132,6 @@ async def reaction_handler(client, query):
     except Exception as e:
         LOGGER.error("Reaction error:", e)
         
-async def get_imdb_details(name):
-    try:
-        formatted_name = await movie_name_format(name)
-        imdb = await get_poster(formatted_name)
-        if not imdb:
-            return {}
-        return {
-            "title": imdb.get("title", formatted_name),
-            "kind": imdb.get("kind", "Movie"),
-            "year": imdb.get("year"),
-            "url" : imdb.get("url")
-        }
-    except Exception as e:
-        LOGGER.error(f"IMDB fetch error: {e}")
-        return {}
-
 async def fetch_movie_poster(title: str, year: Optional[int] = None) -> Optional[str]:
     base_url = "https://image.silentxbotz.tech/api/v1/poster"
     params = {"title": title.strip()}    
