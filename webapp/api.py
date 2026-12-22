@@ -22,6 +22,7 @@ routes = web.RouteTableDef()
 WEBAPP_URL = environ.get("WEBAPP_URL") or URL.rstrip("/") + "/webapp"
 MAX_AGE = int(environ.get("WEBAPP_AUTH_MAX_AGE", "86400"))
 HTML = Path(__file__).with_name("index.html")
+SDK = Path(__file__).with_name("telegram-web-app.js")
 
 _tokens = OrderedDict()        # opaque id -> (user_id, file_id)
 _hits = defaultdict(deque)     # (user_id, action) -> timestamps
@@ -81,6 +82,11 @@ def make_token(user_id, file_id):
 @routes.get("/webapp/")
 async def page(request):
     return web.FileResponse(HTML, headers={"Cache-Control": "no-cache"})
+
+
+@routes.get("/webapp/telegram-web-app.js")
+async def sdk(request):
+    return web.FileResponse(SDK, headers={"Cache-Control": "public, max-age=3600"})
 
 
 @routes.post("/api/auth")
