@@ -21,7 +21,6 @@ routes = web.RouteTableDef()
 
 WEBAPP_URL = environ.get("WEBAPP_URL") or URL.rstrip("/") + "/webapp"
 MAX_AGE = int(environ.get("WEBAPP_AUTH_MAX_AGE", "86400"))
-PAGE = 20
 HTML = Path(__file__).with_name("index.html")
 
 _tokens = OrderedDict()        # opaque id -> (user_id, file_id)
@@ -99,12 +98,8 @@ async def search(request):
     if error:
         return error
     query = request.query.get("q", "").strip()[:64]
-    try:
-        offset = min(max(int(request.query.get("offset", 0)), 0), 200)
-    except ValueError:
-        offset = 0
     if len(query) < 2:
-        return web.json_response({"ok": True, "results": [], "next": None})
+        return web.json_response({"ok": True, "results": []})
 
     # Partial, case-insensitive match: every word must appear in the file name.
     conditions = []
@@ -112,20 +107,18 @@ async def search(request):
         variants = {word, normalize_query(word) or word}
         pattern = "|".join(re.escape(v) for v in variants)
         conditions.append({"file_name": re.compile(pattern, re.IGNORECASE)})
-    need = offset + PAGE + 1
     try:
         models = [Media, Media2] if MULTIPLE_DB else [Media]
         batches = await asyncio.gather(*(
-            m.find({"$and": conditions}).sort("$natural", -1).limit(need).to_list(length=need)
+            m.find({"$and": conditions}).sort("$natural", -1).to_list(length=None)
             for m in models))
     except Exception:
         logger.exception("Web app search failed")
         return fail("server", 500)
     files = [f for batch in batches for f in batch]
     results = [{"id": make_token(user["id"], f.file_id), "name": f.file_name,
-                "size": get_size(f.file_size)} for f in files[offset:offset + PAGE]]
-    more = len(files) > offset + PAGE and offset + PAGE <= 200
-    return web.json_response({"ok": True, "results": results, "next": offset + PAGE if more else None})
+                "size": get_size(f.file_size)} for f in files]
+    return web.json_response({"ok": True, "results": results})
 
 
 @routes.post("/api/get-file")
