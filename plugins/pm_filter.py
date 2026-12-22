@@ -15,6 +15,7 @@ from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQ
 from pyrogram import Client, filters, enums
 from pyrogram.errors import FloodWait, UserIsBlocked, MessageNotModified, PeerIdInvalid
 from utils import *
+from file_sender import deliver_from_button
 from database.users_chats_db import db
 from database.ia_filterdb import Media, Media2, get_file_details, get_search_results, get_bad_files
 import logging
@@ -696,26 +697,23 @@ async def cb_handler(client: Client, query: CallbackQuery):
         
     if query.data.startswith("file"):
         ident, file_id = query.data.split("#")
-        user = query.message.reply_to_message.from_user.id
-        if int(user) != 0 and query.from_user.id != int(user):
-            return await query.answer(script.ALRT_TXT, show_alert=True)
-        await query.answer(url=f"https://t.me/{temp.U_NAME}?start=file_{query.message.chat.id}_{file_id}")          
-                            
+        reply = query.message.reply_to_message
+        owner = reply.from_user.id if reply and reply.from_user else 0
+        if owner and query.from_user.id != owner:
+            return await query.answer(script.ALRT_TXT.format(query.from_user.first_name), show_alert=True)
+        return await deliver_from_button(
+            client, query, [file_id],
+            f"https://t.me/{temp.U_NAME}?start=file_{query.message.chat.id}_{file_id}")
+
     elif query.data.startswith("sendfiles"):
-        clicked = query.from_user.id
-        ident, key = query.data.split("#") 
-        settings = await get_settings(query.message.chat.id)
-        try:
-            await query.answer(url=f"https://telegram.me/{temp.U_NAME}?start=allfiles_{query.message.chat.id}_{key}")
-            return
-        except UserIsBlocked:
-            await query.answer('Uɴʙʟᴏᴄᴋ ᴛʜᴇ ʙᴏᴛ ᴍᴀʜɴ !', show_alert=True)
-        except PeerIdInvalid:
-            await query.answer(url=f"https://telegram.me/{temp.U_NAME}?start=sendfiles3_{key}")
-        except Exception as e:
-            logger.exception(e)
-            await query.answer(url=f"https://telegram.me/{temp.U_NAME}?start=sendfiles4_{key}")
-            
+        ident, key = query.data.split("#")
+        files = temp.GETALL.get(key)
+        if not files:
+            return await query.answer(script.OLD_ALRT_TXT.format(query.from_user.first_name), show_alert=True)
+        return await deliver_from_button(
+            client, query, [file.file_id for file in files],
+            f"https://t.me/{temp.U_NAME}?start=allfiles_{query.message.chat.id}_{key}")
+
     elif query.data.startswith("del"):
         ident, file_id = query.data.split("#")
         files_ = await get_file_details(file_id)
