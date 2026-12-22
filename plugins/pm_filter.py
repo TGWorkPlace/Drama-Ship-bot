@@ -31,6 +31,22 @@ logger.setLevel(logging.ERROR)
 tracemalloc.start()
 
 TIMEZONE = "Asia/Kolkata"
+_stat_tasks = set()
+
+
+async def _save_search_stat(user_id, text):
+    try:
+        await silentdb.update_top_messages(user_id, text)
+    except Exception as e:
+        logger.error(f"Saving search stat failed: {e}")
+
+
+def save_search_stat(user_id, text):
+    """Record a search in the background so it doesn't delay the reply."""
+    task = asyncio.create_task(_save_search_stat(user_id, text))
+    _stat_tasks.add(task)
+    task.add_done_callback(_stat_tasks.discard)
+
 BUTTON = {}
 BUTTONS = {}
 FRESH = {}
@@ -40,7 +56,7 @@ FRESH = {}
 async def give_filter(client, message):
     if EMOJI_MODE:
         await message.react(emoji=random.choice(REACTIONS))
-    await silentdb.update_top_messages(message.from_user.id, message.text)
+    save_search_stat(message.from_user.id, message.text)
     if message.chat.id != SUPPORT_CHAT_ID:
         settings = await get_settings(message.chat.id)
         if settings['auto_ffilter']:
@@ -70,7 +86,7 @@ async def pm_text(bot, message):
     if content.startswith(("/", "#")):
         return  
     try:
-        await silentdb.update_top_messages(user_id, content)
+        save_search_stat(user_id, content)
         pm_search = await db.pm_search_status(bot_id)
         if pm_search:
             await auto_filter(bot, message)
@@ -688,10 +704,13 @@ async def filter_season_cb_handler(client: Client, query: CallbackQuery):
 @Client.on_callback_query()
 async def cb_handler(client: Client, query: CallbackQuery):
     lazyData = query.data
-    try:
-        link = await client.create_chat_invite_link(int(REQST_CHANNEL))
-    except:
-        pass
+    # Only the request-status buttons need an invite link
+    if query.data.startswith(("unavailable", "Not_Released", "Type_Correct_Spelling",
+                              "Not_Available_In_The_Hindi", "uploaded", "already_available")):
+        try:
+            link = await client.create_chat_invite_link(int(REQST_CHANNEL))
+        except:
+            pass
     if query.data == "close_data":
         await query.message.delete()     
         
