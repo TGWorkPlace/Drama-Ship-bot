@@ -3,7 +3,6 @@ import logging.config
 logging.config.fileConfig('logging.conf')
 logging.getLogger().setLevel(logging.INFO)
 logging.getLogger("pyrogram").setLevel(logging.ERROR)
-logging.getLogger("imdbpy").setLevel(logging.ERROR)
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -16,7 +15,6 @@ from info import *
 from utils import temp
 from typing import Union, Optional, AsyncGenerator
 from pyrogram import types
-from aiohttp import web
 
 
 class SilentXBot(Client):
@@ -71,5 +69,3 @@ class SilentXBot(Client):
       
 SilentX = SilentXBot()
 
-multi_clients = {}
-work_loads = {}
