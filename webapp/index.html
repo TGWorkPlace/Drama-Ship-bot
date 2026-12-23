@@ -6,73 +6,82 @@
 <title>File Search</title>
 <script src="/webapp/telegram-web-app.js"></script>
 <style>
-:root{--bg:#fff;--tint:#e8f6fd;--text:#10222e;--muted:#60788a;--card:rgba(255,255,255,.7);--line:rgba(42,171,238,.22);--blue:#2aabee;--shadow:0 6px 20px rgba(30,120,180,.10);color-scheme:light}
-:root[data-theme=dark]{--bg:#0c0f12;--tint:#10202b;--text:#e7eef3;--muted:#8d9ea9;--card:rgba(32,38,44,.65);--line:rgba(120,190,230,.14);--blue:#259bd8;--shadow:0 6px 20px rgba(0,0,0,.35);color-scheme:dark}
+:root{--bg:var(--tg-theme-bg-color,#fff);--alt:var(--tg-theme-secondary-bg-color,#f0f2f5);--card:var(--tg-theme-section-bg-color,var(--bg));--line:var(--tg-theme-section-separator-color,#dfe3e8);--text:var(--tg-theme-text-color,#111);--muted:var(--tg-theme-hint-color,#707b84);--btn:var(--tg-theme-button-color,#2481cc);--btntext:var(--tg-theme-button-text-color,#fff);--accent:var(--tg-theme-accent-text-color,var(--btn));--link:var(--tg-theme-link-color,var(--btn));color-scheme:light}
+:root[data-theme=dark]{--bg:var(--tg-theme-bg-color,#17212b);--alt:var(--tg-theme-secondary-bg-color,#232e3c);--line:var(--tg-theme-section-separator-color,#303d4b);--text:var(--tg-theme-text-color,#f5f5f5);--muted:var(--tg-theme-hint-color,#8a99a8);color-scheme:dark}
 *{box-sizing:border-box;margin:0}
-body{font:15px/1.45 system-ui,sans-serif;color:var(--text);background:radial-gradient(120% 60% at 50% 0,var(--tint),var(--bg)) fixed;min-height:var(--tg-viewport-stable-height,100vh);transition:color .25s,background-color .25s;
- padding:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)) 14px calc(20px + var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+body{font:15px/1.45 system-ui,sans-serif;color:var(--text);background:var(--bg);min-height:var(--tg-viewport-stable-height,100vh);overflow-x:hidden;
+ padding:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)) 12px calc(20px + var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
 main{max-width:620px;margin:auto}
-header{display:flex;justify-content:space-between;align-items:center;padding:16px 2px}
-h1{font-size:21px}
-button{font:600 14px system-ui,sans-serif;border:0;border-radius:99px;padding:10px 18px;background:var(--blue);color:#fff;cursor:pointer;transition:transform .15s,opacity .2s}
-button:active{transform:scale(.96)}button:disabled{opacity:.6}
-button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-#theme{background:var(--card);color:var(--text);border:1px solid var(--line)}
-.glass{background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-.search{display:flex;align-items:center;gap:10px;border-radius:99px;padding:0 16px}
-input{flex:1;min-width:0;border:0;background:none;color:inherit;font-size:16px;padding:14px 0}
-#status{color:var(--muted);text-align:center;padding:20px 8px}
+svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+header{display:flex;align-items:center;gap:12px;padding:12px 2px}
+header>span{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--btn);color:var(--btntext)}
+h1{font-size:18px;line-height:1.25}header p,small{color:var(--muted);font-size:13px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:600 14px system-ui,sans-serif;border:0;border-radius:10px;min-height:40px;padding:8px 14px;background:var(--btn);color:var(--btntext);cursor:pointer;transition:transform .15s,opacity .2s}
+button:active{transform:scale(.96)}button:disabled{opacity:.55}
+button.plain{background:none;color:var(--link);padding:6px 8px}
+button:focus-visible,input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.search{display:flex;align-items:center;gap:8px;background:var(--alt);border:1.5px solid transparent;border-radius:14px;padding:3px 4px 3px 12px;color:var(--muted);transition:border-color .2s}
+.search:focus-within{border-color:var(--accent)}
+#q{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font-size:16px;padding:11px 0}
+#q::-webkit-search-cancel-button{display:none}
+#status{text-align:center;padding:12px 8px;color:var(--muted);font-size:13px}
+#status.big{padding:56px 24px;font-size:14px}
+#status svg,#status b{display:none}
+#status.big svg{display:block;width:52px;height:52px;margin:0 auto 12px;stroke-width:1.4;color:var(--accent)}
+#status.big b{display:block;color:var(--text);font-size:17px;margin-bottom:4px}
 ul{list-style:none;padding:0}
-li{border-radius:18px;padding:14px;margin-bottom:10px}
-li strong{display:block;font-weight:600;overflow-wrap:anywhere}
-li div:not(.head){display:flex;justify-content:space-between;align-items:center;margin-top:10px;color:var(--muted)}
-#go{margin-right:-10px}
-#toast{position:fixed;left:14px;right:14px;top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px) + 8px);max-width:592px;margin:auto;border-radius:16px;padding:12px 16px;z-index:2;white-space:pre-line;background:var(--bg)}
-#toast button{margin-top:8px}
-.head{display:flex;gap:10px;align-items:flex-start}
-.head input{flex:none;width:20px;height:20px;margin:1px 0 0;padding:0;accent-color:var(--blue);cursor:pointer}
-.head strong{min-width:0}
-li.selected{background:rgba(42,171,238,.14);border-color:var(--blue)}
-#bulk{margin-top:12px;text-align:center}
-#send{display:flex;justify-content:center;align-items:center;gap:8px;width:100%;padding:13px 18px;background:linear-gradient(135deg,#37bbf5,#1e8fd5)}
-#send svg{width:18px;height:18px;fill:currentColor}
-#bulk p{margin-top:6px;font-size:13px;color:var(--muted)}
-#clear{background:none;color:var(--blue);padding:2px 6px;font-size:13px}
+li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;animation:in .25s both;transition:border-color .2s,background-color .2s}
+li.selected{border-color:var(--accent);background:var(--alt);box-shadow:0 0 0 1px var(--accent)}
+.head,.row{display:flex;align-items:flex-start;gap:10px}
+.icon{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:10px;background:var(--c);color:#fff}
+strong{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--btn);cursor:pointer;transition:transform .15s}
+input:checked{transform:scale(1.08)}
+.row{align-items:center;justify-content:space-between;margin-top:8px;padding-left:50px;color:var(--muted);font-size:13px}
+.row button{width:96px;flex:none}
+.skeleton{height:104px;border-radius:14px;background:var(--alt);margin-bottom:8px;animation:pulse 1s infinite alternate}
+#bulk,#toast{position:fixed;left:0;right:0;margin:auto;visibility:hidden;opacity:0;transition:.25s}
+#bulk{bottom:0;max-width:644px;z-index:2;transform:translateY(100%);background:var(--alt);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:8px 12px calc(10px + var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+#bulk.open,#toast.show{visibility:visible;opacity:1;transform:none}
+#bulk>div{display:flex;align-items:center}#hint{flex:1;font-weight:600}
+#send{width:100%;min-height:46px}
+progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(--btn)}
+#toast{top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px) + 8px);width:calc(100% - 24px);max-width:596px;z-index:3;transform:translateY(-12px);white-space:pre-line;background:var(--alt);border:1px solid var(--line);border-left:4px solid #e5484d;border-radius:12px;padding:12px 14px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+#toast.ok{border-left-color:#30a46c}#toast button{margin-top:8px}
 [hidden]{display:none!important}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+@keyframes pulse{to{opacity:.45}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <main>
- <header><h1>File Search</h1><button id="theme" type="button"></button></header>
- <form id="form" class="search glass" role="search"><span aria-hidden="true">🔍</span>
-  <input id="q" type="search" placeholder="Search by file name" maxlength="64" autocomplete="off" enterkeyhint="search" aria-label="Search files">
+ <header><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6h6l2 2h10v4M3 18h8"/><circle cx="16" cy="16" r="3"/><path d="M18.5 18.5L21 21"/></svg></span>
+  <div><h1>File Library</h1><p>Find your files instantly</p></div></header>
+ <form id="form" class="search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+  <input id="q" type="search" placeholder="Search files by name..." maxlength="64" autocomplete="off" enterkeyhint="search" aria-label="Search files">
+  <button id="x" type="button" class="plain" aria-label="Clear search" hidden>✕</button>
   <button id="go">Search</button></form>
- <div id="bulk" hidden>
-  <button id="send" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg><span id="sendText"></span></button>
-  <p><span id="hint" aria-live="polite"></span> <button id="clear" type="button">Clear</button></p>
- </div>
- <p id="status" aria-live="polite">Type a file name, then tap Search.</p>
+ <div id="status" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><b></b><span></span></div>
+ <div id="skeleton" aria-hidden="true" hidden><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
  <ul id="list"></ul>
 </main>
-<div id="toast" class="glass" role="status" hidden></div>
+<div id="bulk">
+ <div><span id="hint" aria-live="polite"></span><button id="all" type="button" class="plain">Select all</button><button id="clear" type="button" class="plain">Clear</button></div>
+ <progress id="bar" max="1" value="0" hidden></progress>
+ <button id="send" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg><span id="sendText"></span></button>
+</div>
+<div id="toast" role="status"></div>
 <script>
 const tg = window.Telegram.WebApp, $ = id => document.getElementById(id);
 tg.ready(); tg.expand();
 
-function setTheme(t){
-  document.documentElement.dataset.theme = t;
-  $('theme').textContent = t === 'dark' ? '☀️ Light' : '🌙 Dark';
-  const bg = t === 'dark' ? '#0c0f12' : '#ffffff';
-  if (tg.isVersionAtLeast('6.1')) { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); }
+function setTheme(){
+  document.documentElement.dataset.theme = tg.colorScheme || 'light';  // picks fallbacks; Telegram updates its own CSS variables
+  if (tg.isVersionAtLeast('6.1')) { tg.setHeaderColor('bg_color'); tg.setBackgroundColor('bg_color'); }
 }
-let saved; try { saved = localStorage.getItem('theme'); } catch {}
-setTheme(saved || tg.colorScheme || 'light');
-tg.onEvent('themeChanged', () => { if (!saved) setTheme(tg.colorScheme); });
-$('theme').onclick = () => {
-  saved = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  try { localStorage.setItem('theme', saved); } catch {}
-  setTheme(saved);
-};
+setTheme();
+tg.onEvent('themeChanged', setTheme);
 
 const messages = {
   auth: 'Session expired. Close this window and open it again from Telegram.',
@@ -86,17 +95,17 @@ const messages = {
 };
 
 let hideTimer;
-function toast(text, link){
+function toast(text, link, kind){
   const box = $('toast');
   clearTimeout(hideTimer);
-  box.textContent = text; box.hidden = false;
+  box.textContent = text; box.className = 'show' + (kind ? ' ' + kind : '');
   if (link) {
     const b = document.createElement('button');
     b.textContent = 'Open bot';
     b.onclick = () => tg.openTelegramLink(link);
     box.append(document.createElement('br'), b);
   }
-  hideTimer = setTimeout(() => box.hidden = true, link ? 15000 : 4500);
+  hideTimer = setTimeout(() => box.classList.remove('show'), link ? 15000 : 4500);
 }
 
 async function api(path, options = {}){
@@ -107,9 +116,16 @@ async function api(path, options = {}){
   return data;
 }
 
-function status(text){
-  $('status').textContent = text; $('status').hidden = !text;
+function status(text, title){
+  const box = $('status');
+  box.classList.toggle('big', !!title);
+  box.querySelector('b').textContent = title || '';
+  box.querySelector('span').textContent = text;
+  box.hidden = !text;
 }
+status('Enter a filename to discover available files.', 'Search your files');
+$('q').oninput = () => { $('x').hidden = !$('q').value; };
+$('x').onclick = () => { $('q').value = ''; $('x').hidden = true; $('q').focus(); };
 
 $('form').onsubmit = async event => {
   event.preventDefault();
@@ -119,14 +135,17 @@ $('form').onsubmit = async event => {
   $('go').disabled = true;
   $('list').textContent = '';
   status('Searching…');
+  $('skeleton').hidden = false;
   try {
     const data = await api('/api/search?q=' + encodeURIComponent(q));
     data.results.forEach(add);
     const n = data.results.length;
-    status(n ? `${n} file${n === 1 ? '' : 's'} found` : 'No files found. Try a shorter or different name.');
+    if (n) status(`${n} file${n === 1 ? '' : 's'} found`);
+    else status('Try another filename.', 'No files found');
   } catch (e) {
-    status(messages[e.error] || 'Search failed. Check your connection and try again.');
+    status(messages[e.error] || 'Search failed. Check your connection and try again.', 'Something went wrong');
   }
+  $('skeleton').hidden = true;
   $('go').disabled = false;
 };
 
@@ -135,17 +154,25 @@ let sending = false;
 
 function refresh(progress){
   const n = selected.size;
-  $('bulk').hidden = !n && !sending;
+  $('bulk').classList.toggle('open', !!n || sending);
+  $('bar').hidden = !sending;
+  $('all').disabled = sending;
   $('send').disabled = $('clear').disabled = sending;
   $('sendText').textContent = progress || `Send selected (${n})`;
-  $('hint').textContent = `${n} file${n === 1 ? '' : 's'} selected • Click to send ${n === 1 ? 'it' : 'them'} to your DM`;
+  $('hint').textContent = `${n} file${n === 1 ? '' : 's'} selected`;
   document.querySelectorAll('#list li').forEach(li => {
     const on = selected.has(li.dataset.id);
     li.classList.toggle('selected', on);
-    li.querySelector('input').checked = on;
+    const box = li.querySelector('input');
+    box.checked = on; box.disabled = sending;
   });
+  document.body.style.paddingBottom = n || sending ? $('bulk').offsetHeight + 16 + 'px' : '';
 }
 
+$('all').onclick = () => {
+  document.querySelectorAll('#list li').forEach(li => selected.add(li.dataset.id));
+  refresh();
+};
 $('clear').onclick = () => { selected.clear(); refresh(); };
 
 $('send').onclick = async () => {
@@ -154,6 +181,7 @@ $('send').onclick = async () => {
   const ids = [...selected], total = ids.length;
   let sent = 0, expired = 0, error;
   for (let i = 0; i < total; i += 10) {
+    $('bar').value = i / total;
     refresh(`Sending ${i + 1}–${Math.min(i + 10, total)} of ${total}…`);
     try {
       const data = await api('/api/send-selected', {method: 'POST', body: JSON.stringify({ids: ids.slice(i, i + 10)})});
@@ -173,20 +201,36 @@ $('send').onclick = async () => {
     join: 'Join the required channel first, then try again.',
     busy: 'A bulk send is already in progress.'
   }[error.error] || messages[error.error] || 'Check your connection and try again.');
-  toast(text, error && error.link);
+  toast(text, error && error.link, left ? '' : 'ok');
 };
 
+const kinds = [  // extensions, colour, icon path
+  ['mkv|mp4|avi|mov|webm|m4v', '#8e62d9', 'M7 5l12 7-12 7z'],
+  ['mp3|m4a|flac|wav|ogg|aac|opus', '#e5773d', 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0'],
+  ['jpg|jpeg|png|gif|webp|bmp', '#30a46c', 'M3 5h18v14H3zM3 17l5-5 4 4 3-3 6 6'],
+  ['pdf', '#e5484d', 'M6 3h9l4 4v14H6zM9 12h7M9 16h7'],
+  ['doc|docx|txt|rtf|odt|xls|xlsx|csv|ppt|pptx|epub', '#3e82d8', 'M6 3h9l4 4v14H6zM9 9h4M9 13h7M9 17h7'],
+  ['zip|rar|7z|tar|gz', '#b7862f', 'M4 4h16v16H4zM12 4v3M12 10v3M10 16h4'],
+  ['apk', '#46a758', 'M7 3h10v18H7zM11 18h2']
+];
+
 function add(file){
-  const li = document.createElement('li'); li.className = 'glass'; li.dataset.id = file.id;
+  const li = document.createElement('li'); li.dataset.id = file.id;
   const name = document.createElement('strong'); name.textContent = file.name;
-  const row = document.createElement('div');
-  const size = document.createElement('span'); size.textContent = 'File size: ' + file.size;
+  const row = document.createElement('div'); row.className = 'row';
+  const ext = (file.name.match(/[. _]([a-z0-9]{2,4})$/i) || [])[1]?.toLowerCase();
+  const kind = kinds.find(k => k[0].split('|').includes(ext));
+  const icon = document.createElement('span'); icon.className = 'icon';
+  icon.style.setProperty('--c', kind ? kind[1] : '#7b8794');
+  icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${kind ? kind[2] : 'M6 3h9l4 4v14H6zM15 3v4h4'}"/></svg>`;
+  const size = document.createElement('span'); size.textContent = file.size + (kind ? ' • ' + ext.toUpperCase() : '');
+  li.style.animationDelay = Math.min($('list').children.length, 8) * 30 + 'ms';
   const btn = document.createElement('button'); btn.textContent = 'Get file';
   btn.onclick = async () => {
     btn.disabled = true; btn.textContent = 'Sending…';
     try {
       await api('/api/get-file', {method: 'POST', body: JSON.stringify({id: file.id})});
-      toast('✓ File sent successfully!\nThe file has been delivered to your Telegram DM.');
+      toast('✓ File sent successfully!\nThe file has been delivered to your Telegram DM.', '', 'ok');
     } catch (e) {
       toast(messages[e.error] || '✕ Failed to send file. Please try again.', e.link);
     }
@@ -196,14 +240,14 @@ function add(file){
   const box = document.createElement('input'); box.type = 'checkbox';
   box.setAttribute('aria-label', 'Select ' + file.name);
   box.onchange = () => { box.checked ? selected.add(file.id) : selected.delete(file.id); refresh(); };
-  head.append(box, name);
+  head.append(icon, name, box);
   row.append(size, btn); li.append(head, row); $('list').append(li);
   refresh();
 }
 
 if (!tg.initData) {
   $('q').disabled = $('go').disabled = true;
-  $('status').textContent = 'Open this page from the bot in Telegram.';
+  status('Open this page from the bot in Telegram.', 'Open in Telegram');
 } else {
   api('/api/auth', {method: 'POST'}).catch(e => toast(messages[e.error] || 'Could not connect. Try again.'));
 }
