@@ -23,7 +23,8 @@ WEBAPP_URL = environ.get("WEBAPP_URL") or URL.rstrip("/") + "/webapp"
 MAX_AGE = int(environ.get("WEBAPP_AUTH_MAX_AGE", "86400"))
 HTML = Path(__file__).with_name("index.html")
 SDK = Path(__file__).with_name("telegram-web-app.js")
-BULK_LIMIT = 50                # files per request; the page sends larger selections in batches
+PAGE_SIZE = 30                 # results per search request; keeps memory flat
+BULK_LIMIT = 10                # files per request; the page sends larger selections in batches
 
 _tokens = OrderedDict()        # opaque id -> (user_id, file_id)
 _hits = defaultdict(deque)     # (user_id, action) -> timestamps
@@ -116,16 +117,25 @@ async def search(request):
         conditions.append({"file_name": re.compile(pattern, re.IGNORECASE)})
     try:
         models = [Media, Media2] if MULTIPLE_DB else [Media]
-        batches = await asyncio.gather(*(
-            m.find({"$and": conditions}).sort("$natural", -1).to_list(length=None)
-            for m in models))
+        # offset is "n" per database, e.g. "30,0"
+        offsets = [max(int(x), 0) for x in request.query.get("offset", "0,0").split(",")] + [0]
+        files, more = [], False
+        for n, model in enumerate(models):
+            room = PAGE_SIZE - len(files)
+            cursor = model.find({"$and": conditions}).sort("$natural", -1).skip(offsets[n]).limit(room + 1)
+            batch = await cursor.to_list(length=room + 1)  # one extra shows if there is more
+            files += batch[:room]
+            offsets[n] += len(batch[:room])
+            more = more or len(batch) > room
+    except ValueError:
+        return fail("invalid", 400)
     except Exception:
         logger.exception("Web app search failed")
         return fail("server", 500)
-    files = [f for batch in batches for f in batch]
     results = [{"id": make_token(user["id"], f.file_id), "name": f.file_name,
                 "size": get_size(f.file_size)} for f in files]
-    return web.json_response({"ok": True, "results": results})
+    return web.json_response({"ok": True, "results": results,
+                              "next": ",".join(map(str, offsets[:2])) if more else ""})
 
 
 @routes.post("/api/get-file")
