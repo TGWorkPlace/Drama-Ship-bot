@@ -45,6 +45,7 @@ input:checked{transform:scale(1.08)}
 #bulk.open,#toast.show{visibility:visible;opacity:1;transform:none}
 #bulk>div{display:flex;align-items:center}#hint{flex:1;font-weight:600}
 #send{width:100%;min-height:46px}
+#more{width:100%}
 progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(--btn)}
 #toast{top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px) + 8px);width:calc(100% - 24px);max-width:596px;z-index:3;transform:translateY(-12px);white-space:pre-line;background:var(--alt);border:1px solid var(--line);border-left:4px solid #e5484d;border-radius:12px;padding:12px 14px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 #toast.ok{border-left-color:#30a46c}#toast button{margin-top:8px}
@@ -65,6 +66,7 @@ progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(
  <div id="status" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><b></b><span></span></div>
  <div id="skeleton" aria-hidden="true" hidden><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
  <ul id="list"></ul>
+ <button id="more" type="button" hidden>Load more</button>
 </main>
 <div id="bulk">
  <div><span id="hint" aria-live="polite"></span><button id="all" type="button" class="plain">Select all</button><button id="clear" type="button" class="plain">Clear</button></div>
@@ -127,27 +129,43 @@ status('Enter a filename to discover available files.', 'Search your files');
 $('q').oninput = () => { $('x').hidden = !$('q').value; };
 $('x').onclick = () => { $('q').value = ''; $('x').hidden = true; $('q').focus(); };
 
-$('form').onsubmit = async event => {
+let query = '', next = '', run = 0;
+
+async function load(){
+  const mine = run;  // ignore replies from an older search
+  const first = !next;
+  $('go').disabled = $('more').disabled = true;
+  if (first) { status('Searching…'); $('skeleton').hidden = false; }
+  else $('more').textContent = 'Loading…';
+  try {
+    const data = await api('/api/search?q=' + encodeURIComponent(query) + (next ? '&offset=' + next : ''));
+    if (mine !== run) return;
+    data.results.forEach(add);
+    next = data.next || '';
+    const n = $('list').children.length;
+    if (n) status(`${n}${next ? '+' : ''} file${n === 1 ? '' : 's'} found`);
+    else status('Try another filename.', 'No files found');
+    $('more').hidden = !next;
+  } catch (e) {
+    if (mine !== run) return;
+    const text = messages[e.error] || 'Search failed. Check your connection and try again.';
+    if (first) status(text, 'Something went wrong'); else toast(text);
+  }
+  $('skeleton').hidden = true;
+  $('go').disabled = $('more').disabled = false;
+  $('more').textContent = 'Load more';
+}
+
+$('form').onsubmit = event => {
   event.preventDefault();
   const q = $('q').value.trim();
   if (q.length < 2) return status('Type at least 2 characters.');
   $('q').blur();
-  $('go').disabled = true;
-  $('list').textContent = '';
-  status('Searching…');
-  $('skeleton').hidden = false;
-  try {
-    const data = await api('/api/search?q=' + encodeURIComponent(q));
-    data.results.forEach(add);
-    const n = data.results.length;
-    if (n) status(`${n} file${n === 1 ? '' : 's'} found`);
-    else status('Try another filename.', 'No files found');
-  } catch (e) {
-    status(messages[e.error] || 'Search failed. Check your connection and try again.', 'Something went wrong');
-  }
-  $('skeleton').hidden = true;
-  $('go').disabled = false;
+  query = q; next = ''; run++;
+  $('list').textContent = ''; $('more').hidden = true;
+  load();
 };
+$('more').onclick = load;
 
 const selected = new Set();  // keeps selection order, survives new searches
 let sending = false;
