@@ -46,9 +46,15 @@ input:checked{transform:scale(1.08)}
 #bulk>div{display:flex;align-items:center}#hint{flex:1;font-weight:600}
 #send{width:100%;min-height:46px}
 #more{width:100%}
-#filters{display:flex;gap:8px;margin-top:8px}
-select{flex:1;min-width:0;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--alt);color:var(--text);font:600 13px system-ui,sans-serif}
-select.on{border-color:var(--accent);color:var(--accent)}
+#filters{position:relative;display:flex;gap:8px;margin-top:8px}
+#filters>button{flex:1;min-width:0;justify-content:space-between;padding:0 8px;background:var(--alt);color:var(--text);border:1px solid var(--line);font-size:13px}
+#filters>button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#filters>button::after{content:"";flex:none;width:6px;height:6px;margin:0 2px 3px 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#filters>button.on,#filters>button[aria-expanded=true]{border-color:var(--accent)}
+#filters>button.on{color:var(--accent)}
+#options{position:absolute;top:calc(100% + 4px);z-index:4;display:flex;flex-direction:column;max-height:264px;overflow-y:auto;overscroll-behavior:contain;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.22);animation:in .15s}
+#options button{flex:none;justify-content:flex-start;background:none;color:var(--text);padding:8px 10px;overflow-wrap:anywhere;text-align:left}
+#options button[aria-pressed=true]{background:var(--btn);color:var(--btntext)}
 progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(--btn)}
 #toast{top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px) + 8px);width:calc(100% - 24px);max-width:596px;z-index:3;transform:translateY(-12px);white-space:pre-line;background:var(--alt);border:1px solid var(--line);border-left:4px solid #e5484d;border-radius:12px;padding:12px 14px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 #toast.ok{border-left-color:#30a46c}#toast button{margin-top:8px}
@@ -67,9 +73,10 @@ progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(
   <button id="x" type="button" class="plain" aria-label="Clear search" hidden>✕</button>
   <button id="go">Search</button></form>
  <div id="filters">
-  <select id="quality" aria-label="Quality"><option value="">Quality</option></select>
-  <select id="language" aria-label="Language"><option value="">Language</option></select>
-  <select id="season" aria-label="Season"><option value="">Season</option></select>
+  <button id="quality" data-label="Quality" type="button" value="" aria-expanded="false" aria-controls="options"><span>Quality</span></button>
+  <button id="language" data-label="Language" type="button" value="" aria-expanded="false" aria-controls="options"><span>Language</span></button>
+  <button id="season" data-label="Season" type="button" value="" aria-expanded="false" aria-controls="options"><span>Season</span></button>
+  <div id="options" hidden></div>
  </div>
  <div id="status" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><b></b><span></span></div>
  <div id="skeleton" aria-hidden="true" hidden><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
@@ -140,17 +147,41 @@ $('x').onclick = () => { $('q').value = ''; $('x').hidden = true; $('q').focus()
 let query = '', chosen = '', next = '', run = 0;
 const filterIds = ['quality', 'language', 'season'];
 
-function fillFilters(filters){
-  filterIds.forEach(id => (filters[id] || []).forEach(value => {
-    const label = id === 'language' ? value[0].toUpperCase() + value.slice(1)
-      : id === 'season' ? 'Season ' + Number(value.slice(1)) : value;
-    $(id).add(new Option(label, value));
-  }));
+const choices = {};
+let openId = '';
+const pretty = (id, value) => !value ? 'All'
+  : id === 'language' ? value[0].toUpperCase() + value.slice(1)
+  : id === 'season' ? 'Season ' + Number(value.slice(1)) : value;
+
+function fillFilters(filters){ Object.assign(choices, filters); if (openId) showOptions(openId); }
+
+function showOptions(id){  // id '' closes the list
+  openId = id;
+  filterIds.forEach(x => $(x).setAttribute('aria-expanded', x === id));
+  const panel = $('options');
+  panel.textContent = ''; panel.hidden = !id;
+  if (!id) return;
+  panel.style.left = $(id).offsetLeft + 'px';
+  panel.style.width = $(id).offsetWidth + 'px';
+  ['', ...(choices[id] || [])].forEach(value => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = pretty(id, value);
+    b.setAttribute('aria-pressed', $(id).value === value);
+    b.onclick = () => pick(id, value);
+    panel.append(b);
+  });
 }
-filterIds.forEach(id => $(id).onchange = () => {
-  $(id).classList.toggle('on', !!$(id).value);
-  if (query) $('form').requestSubmit();  // search again with the new filter
-});
+
+function pick(id, value){
+  const changed = $(id).value !== value;
+  $(id).value = value;
+  $(id).classList.toggle('on', !!value);
+  $(id).querySelector('span').textContent = value ? pretty(id, value) : $(id).dataset.label;
+  showOptions('');
+  if (changed && query) $('form').requestSubmit();  // search again with the new filter
+}
+filterIds.forEach(id => $(id).onclick = () => showOptions(openId === id ? '' : id));
+document.addEventListener('click', e => { if (openId && !$('filters').contains(e.target)) showOptions(''); });
 
 async function load(){
   const mine = run;  // ignore replies from an older search
@@ -179,6 +210,7 @@ async function load(){
 
 $('form').onsubmit = event => {
   event.preventDefault();
+  showOptions('');
   const q = $('q').value.trim();
   if (q.length < 2) return status('Type at least 2 characters.');
   $('q').blur();
