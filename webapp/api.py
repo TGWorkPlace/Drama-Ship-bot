@@ -8,7 +8,7 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 from pyrogram.errors import PeerIdInvalid, UserIsBlocked, InputUserDeactivated
 
-from info import BOT_TOKEN, URL, MULTIPLE_DB, DELETE_TIME, LOG_CHANNEL
+from info import BOT_TOKEN, URL, MULTIPLE_DB, DELETE_TIME, LOG_CHANNEL, LANGUAGES, QUALITIES, SEASONS
 from Script import script
 from utils import temp, get_size, get_time
 from Lucia.Bot import SilentX
@@ -23,6 +23,10 @@ WEBAPP_URL = environ.get("WEBAPP_URL") or URL.rstrip("/") + "/webapp"
 MAX_AGE = int(environ.get("WEBAPP_AUTH_MAX_AGE", "86400"))
 HTML = Path(__file__).with_name("index.html")
 SDK = Path(__file__).with_name("telegram-web-app.js")
+# Same lists as the auto filter buttons (info.py), without the blank spacer entries
+FILTERS = {"quality": [q.lower() for q in QUALITIES if q],
+           "language": [l.lower() for l in LANGUAGES if l],
+           "season": [s.lower() for s in SEASONS if s]}
 PAGE_SIZE = 30                 # results per search request; keeps memory flat
 BULK_LIMIT = 10                # files per request; the page sends larger selections in batches
 
@@ -97,7 +101,16 @@ async def auth(request):
     if error:
         return error
     keys = ("id", "first_name", "last_name", "username", "photo_url")
-    return web.json_response({"ok": True, "user": {k: user.get(k) for k in keys}})
+    return web.json_response({"ok": True, "user": {k: user.get(k) for k in keys},
+                              "filters": FILTERS})
+
+
+def filter_pattern(kind, value):
+    if kind == "season":  # s01 also matches S01E04, S1 and "Season 1"
+        term = rf"(?:s|season[\s._-]*)0?{int(value[1:])}(?![0-9])"
+    else:
+        term = re.escape(value) + r"(?![a-z0-9])"
+    return re.compile(r"(?<![a-z0-9])" + term, re.IGNORECASE)
 
 
 @routes.get("/api/search")
@@ -115,6 +128,10 @@ async def search(request):
         variants = {word, normalize_query(word) or word}
         pattern = "|".join(re.escape(v) for v in variants)
         conditions.append({"file_name": re.compile(pattern, re.IGNORECASE)})
+    for kind, allowed in FILTERS.items():
+        value = request.query.get(kind, "").lower()
+        if value in allowed:
+            conditions.append({"file_name": filter_pattern(kind, value)})
     try:
         models = [Media, Media2] if MULTIPLE_DB else [Media]
         # offset is "n" per database, e.g. "30,0"
