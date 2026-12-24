@@ -46,6 +46,9 @@ input:checked{transform:scale(1.08)}
 #bulk>div{display:flex;align-items:center}#hint{flex:1;font-weight:600}
 #send{width:100%;min-height:46px}
 #more{width:100%}
+#filters{display:flex;gap:8px;margin-top:8px}
+select{flex:1;min-width:0;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--alt);color:var(--text);font:600 13px system-ui,sans-serif}
+select.on{border-color:var(--accent);color:var(--accent)}
 progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(--btn)}
 #toast{top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px) + 8px);width:calc(100% - 24px);max-width:596px;z-index:3;transform:translateY(-12px);white-space:pre-line;background:var(--alt);border:1px solid var(--line);border-left:4px solid #e5484d;border-radius:12px;padding:12px 14px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 #toast.ok{border-left-color:#30a46c}#toast button{margin-top:8px}
@@ -63,6 +66,11 @@ progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(
   <input id="q" type="search" placeholder="Search files by name..." maxlength="64" autocomplete="off" enterkeyhint="search" aria-label="Search files">
   <button id="x" type="button" class="plain" aria-label="Clear search" hidden>✕</button>
   <button id="go">Search</button></form>
+ <div id="filters">
+  <select id="quality" aria-label="Quality"><option value="">Quality</option></select>
+  <select id="language" aria-label="Language"><option value="">Language</option></select>
+  <select id="season" aria-label="Season"><option value="">Season</option></select>
+ </div>
  <div id="status" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><b></b><span></span></div>
  <div id="skeleton" aria-hidden="true" hidden><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
  <ul id="list"></ul>
@@ -129,7 +137,20 @@ status('Enter a filename to discover available files.', 'Search your files');
 $('q').oninput = () => { $('x').hidden = !$('q').value; };
 $('x').onclick = () => { $('q').value = ''; $('x').hidden = true; $('q').focus(); };
 
-let query = '', next = '', run = 0;
+let query = '', chosen = '', next = '', run = 0;
+const filterIds = ['quality', 'language', 'season'];
+
+function fillFilters(filters){
+  filterIds.forEach(id => (filters[id] || []).forEach(value => {
+    const label = id === 'language' ? value[0].toUpperCase() + value.slice(1)
+      : id === 'season' ? 'Season ' + Number(value.slice(1)) : value;
+    $(id).add(new Option(label, value));
+  }));
+}
+filterIds.forEach(id => $(id).onchange = () => {
+  $(id).classList.toggle('on', !!$(id).value);
+  if (query) $('form').requestSubmit();  // search again with the new filter
+});
 
 async function load(){
   const mine = run;  // ignore replies from an older search
@@ -138,13 +159,13 @@ async function load(){
   if (first) { status('Searching…'); $('skeleton').hidden = false; }
   else $('more').textContent = 'Loading…';
   try {
-    const data = await api('/api/search?q=' + encodeURIComponent(query) + (next ? '&offset=' + next : ''));
+    const data = await api('/api/search?q=' + encodeURIComponent(query) + chosen + (next ? '&offset=' + next : ''));
     if (mine !== run) return;
     data.results.forEach(add);
     next = data.next || '';
     const n = $('list').children.length;
     if (n) status(`${n}${next ? '+' : ''} file${n === 1 ? '' : 's'} found`);
-    else status('Try another filename.', 'No files found');
+    else status(chosen ? 'Try another filter or filename.' : 'Try another filename.', 'No files found');
     $('more').hidden = !next;
   } catch (e) {
     if (mine !== run) return;
@@ -162,6 +183,7 @@ $('form').onsubmit = event => {
   if (q.length < 2) return status('Type at least 2 characters.');
   $('q').blur();
   query = q; next = ''; run++;
+  chosen = filterIds.filter(id => $(id).value).map(id => `&${id}=${encodeURIComponent($(id).value)}`).join('');
   $('list').textContent = ''; $('more').hidden = true;
   load();
 };
@@ -267,7 +289,7 @@ if (!tg.initData) {
   $('q').disabled = $('go').disabled = true;
   status('Open this page from the bot in Telegram.', 'Open in Telegram');
 } else {
-  api('/api/auth', {method: 'POST'}).catch(e => toast(messages[e.error] || 'Could not connect. Try again.'));
+  api('/api/auth', {method: 'POST'}).then(data => fillFilters(data.filters || {})).catch(e => toast(messages[e.error] || 'Could not connect. Try again.'));
 }
 </script>
 </body>
